@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guardian CCTV – Multi-Face Security Monitor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { background:#050810; color:#a0b4c8; font-family:'Share Tech Mono',monospace; min-height:100vh; overflow-x:hidden; }
+
+        /* TOP BAR */
+        .topbar { background:#080f1a; border-bottom:1px solid #0f2a45; padding:0 20px; height:52px; display:flex; align-items:center; gap:20px; position:sticky; top:0; z-index:100; }
+        .topbar-logo { font-family:'Orbitron',monospace; font-size:1.1rem; font-weight:900; color:#00d4ff; letter-spacing:.15em; display:flex; align-items:center; gap:10px; }
+        .logo-shield { width:28px; height:28px; background:linear-gradient(135deg,#0066ff,#00d4ff); clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%); display:flex; align-items:center; justify-content:center; font-size:12px; }
+        .topbar-system { font-size:.7rem; color:#1e5a7a; border-left:1px solid #0f2a45; padding-left:20px; }
+        .topbar-system span { color:#00d4ff; }
+        .topbar-right { margin-left:auto; display:flex; align-items:center; gap:24px; }
+        .status-indicator { display:flex; align-items:center; gap:6px; font-size:.72rem; }
+        .dot-live { width:8px; height:8px; background:#ef4444; border-radius:50%; animation:blink 1s infinite; box-shadow:0 0 6px #ef4444; }
+        .dot-online { width:8px; height:8px; background:#22c55e; border-radius:50%; animation:pulse-green 2s infinite; box-shadow:0 0 6px #22c55e; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+        @keyframes pulse-green { 0%,100%{opacity:1} 50%{opacity:.5} }
+        #clock { font-family:'Orbitron',monospace; font-size:.9rem; color:#00d4ff; letter-spacing:.1em; }
+
+        /* ALERT BANNER */
+        .alert-banner { background:linear-gradient(90deg,#1a0000,#2d0000,#1a0000); border-top:2px solid #ef4444; border-bottom:2px solid #ef4444; padding:10px 20px; display:none; align-items:center; gap:16px; }
+        .alert-banner.show { display:flex; animation:alertBg .5s infinite; }
+        @keyframes alertBg { 0%,100%{background:linear-gradient(90deg,#1a0000,#2d0000,#1a0000)} 50%{background:linear-gradient(90deg,#2d0000,#3d0000,#2d0000)} }
+        .alert-text { font-family:'Orbitron',monospace; font-size:.85rem; color:#ef4444; font-weight:700; letter-spacing:.1em; }
+        .alert-sub { font-size:.72rem; color:#ff6b6b; margin-top:2px; }
+        .alert-dismiss { margin-left:auto; background:#ef444422; border:1px solid #ef4444; color:#ef4444; padding:6px 14px; border-radius:4px; cursor:pointer; font-size:.72rem; font-family:'Share Tech Mono',monospace; }
+
+        /* LAYOUT */
+        .layout { display:grid; grid-template-columns:1fr 300px; height:calc(100vh - 52px); }
+
+        /* CAMERA SECTION */
+        .camera-section { padding:16px; overflow-y:auto; }
+
+        /* CAMERA FEED CONTAINER */
+        .cam-wrap { position:relative; border-radius:4px; overflow:hidden; background:#000; border:1px solid #0f2a45; aspect-ratio:16/10; transition:border-color .3s; }
+        .cam-wrap.safe { border-color:#22c55e; box-shadow:0 0 15px #22c55e33; }
+        .cam-wrap.alert-cam { border-color:#ef4444; box-shadow:0 0 20px #ef444466; animation:camAlert .4s infinite; }
+        @keyframes camAlert { 0%,100%{box-shadow:0 0 20px #ef444466} 50%{box-shadow:0 0 40px #ef4444aa} }
+
+        #camera-video { width:100%; height:100%; object-fit:cover; display:block; transform:scaleX(-1); }
+
+        /* Canvas overlays video */
+        #face-canvas { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; transform:scaleX(-1); }
+
+        /* HUD */
+        .cam-hud-tl { position:absolute; top:8px; left:10px; display:flex; align-items:center; gap:6px; }
+        .cam-name { font-family:'Orbitron',monospace; font-size:.62rem; color:#00d4ff; background:#000000aa; padding:2px 8px; border-radius:2px; }
+        .rec-dot { width:7px; height:7px; background:#ef4444; border-radius:50%; box-shadow:0 0 5px #ef4444; animation:blink 1.2s infinite; display:none; }
+        .cam-hud-br { position:absolute; bottom:8px; right:10px; }
+        .cam-timestamp { font-size:.6rem; color:#ffffff88; background:#000000aa; padding:2px 6px; border-radius:2px; }
+
+        /* Scan line */
+        .scan-line { position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,#00d4ff88,transparent); animation:scanMove 3s linear infinite; display:none; }
+        @keyframes scanMove { 0%{top:0} 100%{top:100%} }
+
+        /* Offline */
+        .cam-offline { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#050810; gap:10px; }
+        .cam-offline .offline-icon { font-size:2rem; opacity:.3; }
+        .cam-offline p { font-size:.72rem; color:#1e3a55; }
+
+        /* CRT scanlines */
+        .crt { position:fixed; inset:0; background:repeating-linear-gradient(0deg,transparent,transparent 2px,#00000008 2px,#00000008 4px); pointer-events:none; z-index:9998; }
+
+        /* SIDEBAR */
+        .sidebar { background:#080f1a; border-left:1px solid #0f2a45; display:flex; flex-direction:column; overflow:hidden; }
+        .sidebar-section { border-bottom:1px solid #0f2a45; padding:12px 14px; }
+        .sidebar-title { font-family:'Orbitron',monospace; font-size:.65rem; color:#1e5a7a; letter-spacing:.12em; margin-bottom:10px; }
+
+        /* System rows */
+        .sys-row { display:flex; justify-content:space-between; padding:5px 0; font-size:.7rem; border-bottom:1px solid #0a1628; }
+        .sys-row:last-child { border:none; }
+        .sys-label { color:#1e5a7a; }
+        .sys-val { color:#00d4ff; }
+        .sys-val.ok { color:#22c55e; }
+        .sys-val.warn { color:#f59e0b; }
+        .sys-val.danger { color:#ef4444; animation:blink .8s infinite; }
+
+        /* Face cards */
+        .face-cards { padding:10px 14px; flex:none; border-bottom:1px solid #0f2a45; max-height:200px; overflow-y:auto; }
+        .face-card { display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:4px; margin-bottom:6px; border:1px solid; font-size:.7rem; }
+        .face-card.safe { background:#0a1a0a; border-color:#22c55e44; }
+        .face-card.alert { background:#1a0a0a; border-color:#ef444444; animation:blink .5s infinite; }
+        .face-card-icon { font-size:1.2rem; }
+        .face-card-name { font-weight:700; }
+        .face-card-name.safe { color:#22c55e; }
+        .face-card-name.alert { color:#ef4444; }
+        .face-card-conf { color:#1e5a7a; font-size:.65rem; }
+        .no-faces { color:#1e3a55; font-size:.72rem; padding:10px 0; text-align:center; }
+
+        /* Event log */
+        .event-log-wrap { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+        .event-log-title { padding:10px 14px 6px; font-family:'Orbitron',monospace; font-size:.65rem; color:#1e5a7a; letter-spacing:.12em; border-top:1px solid #0f2a45; }
+        .event-log { flex:1; overflow-y:auto; padding:0 14px 14px; }
+        .event-log::-webkit-scrollbar { width:4px; }
+        .event-log::-webkit-scrollbar-thumb { background:#0f2a45; }
+        .event-item { padding:7px 10px; border-radius:3px; margin-bottom:6px; border-left:3px solid; font-size:.68rem; background:#050810; }
+        .event-safe { border-color:#22c55e; }
+        .event-alert { border-color:#ef4444; }
+        .event-info { border-color:#1e5a7a; }
+        .event-time { color:#1e5a7a; font-size:.62rem; }
+        .event-msg-safe { color:#22c55e; }
+        .event-msg-alert { color:#ef4444; font-weight:700; }
+        .event-msg-info { color:#4a8ab5; }
+
+        /* Controls */
+        .cam-controls { padding:12px 14px; border-top:1px solid #0f2a45; display:flex; flex-direction:column; gap:8px; }
+        .ctrl-btn { padding:8px; border:1px solid #0f2a45; border-radius:4px; background:#0a1628; color:#4a8ab5; font-family:'Share Tech Mono',monospace; font-size:.72rem; cursor:pointer; transition:all .2s; display:flex; align-items:center; justify-content:center; gap:8px; }
+        .ctrl-btn:hover { background:#0f2a45; color:#00d4ff; border-color:#00d4ff44; }
+        .ctrl-btn.active-btn { background:#0f2a45; color:#00d4ff; border-color:#00d4ff; }
+        .ctrl-btn.danger { color:#ef4444; border-color:#ef444444; }
+        .ctrl-btn.danger:hover { background:#1a0000; border-color:#ef4444; }
+        .ctrl-btn:disabled { opacity:.3; cursor:not-allowed; }
+
+        @media(max-width:900px) { .layout{grid-template-columns:1fr} .sidebar{display:none} }
+    </style>
+</head>
+<body>
+<div class="crt"></div>
+<canvas id="snap-canvas" style="display:none;"></canvas>
+
+<!-- TOP BAR -->
+<div class="topbar">
+    <div class="topbar-logo"><div class="logo-shield">🛡</div>GUARDIAN<span style="color:#ffffff44">—</span>CCTV</div>
+    <div class="topbar-system">SYSTEM: <span>ACTIVE</span> &nbsp;|&nbsp; AI: <span>DEEPFACE MULTI-FACE</span> &nbsp;|&nbsp; DATASET: <span>{{ dataset_count }} PERSONS</span></div>
+    <div class="topbar-right">
+        <div class="status-indicator"><div class="dot-live"></div> REC</div>
+        <div class="status-indicator"><div class="dot-online"></div> ONLINE</div>
+        <div id="clock">--:--:--</div>
+    </div>
+</div>
+
+<!-- ALERT BANNER -->
+<div class="alert-banner" id="alert-banner">
+    <span style="font-size:1.4rem;animation:blink .5s infinite">🚨</span>
+    <div>
+        <div class="alert-text">⚠ SECURITY ALERT — UNKNOWN PERSON DETECTED</div>
+        <div class="alert-sub" id="alert-sub">Unrecognized face on CAM 01</div>
+    </div>
+    <button class="alert-dismiss" onclick="dismissAlert()">DISMISS</button>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+    <!-- CAMERA -->
+    <div class="camera-section">
+        <div class="cam-wrap" id="cam-wrap">
+            <video id="camera-video" autoplay playsinline muted></video>
+            <canvas id="face-canvas"></canvas>
+            <div class="scan-line" id="scan-line"></div>
+            <div class="cam-offline" id="cam-offline">
+                <div class="offline-icon">📷</div>
+                <p>CAM 01 — ENTRANCE — OFFLINE</p>
+                <p style="margin-top:6px;font-size:.65rem;color:#0f2a45;">Click ACTIVATE to connect</p>
+            </div>
+            <div class="cam-hud-tl">
+                <span class="cam-name">CAM 01 — ENTRANCE</span>
+                <div class="rec-dot" id="rec-dot"></div>
+            </div>
+            <div class="cam-hud-br">
+                <span class="cam-timestamp" id="cam-ts">--:--:--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+        <div class="sidebar-section">
+            <div class="sidebar-title">// SYSTEM STATUS</div>
+            <div class="sys-row"><span class="sys-label">CAMERA</span><span class="sys-val warn" id="sys-cam">OFFLINE</span></div>
+            <div class="sys-row"><span class="sys-label">AI ENGINE</span><span class="sys-val ok">DEEPFACE / FACENET</span></div>
+            <div class="sys-row"><span class="sys-label">DATASET</span><span class="sys-val ok">{{ dataset_count }} PERSON{{ dataset_count|pluralize }}</span></div>
+            <div class="sys-row"><span class="sys-label">FACES IN FRAME</span><span class="sys-val" id="sys-faces">0</span></div>
+            <div class="sys-row"><span class="sys-label">TOTAL ALERTS</span><span class="sys-val" id="sys-alerts">0</span></div>
+        </div>
+
+        <!-- Live face cards -->
+        <div class="face-cards">
+            <div class="sidebar-title">// DETECTED FACES</div>
+            <div id="face-cards-list"><div class="no-faces">◈ NO FACES DETECTED</div></div>
+        </div>
+
+        <!-- Authorized persons -->
+        <div class="sidebar-section" style="max-height:110px;overflow-y:auto;">
+            <div class="sidebar-title">// AUTHORIZED PERSONS</div>
+            {% if known_names %}
+                {% for name in known_names %}
+                <div style="font-size:.68rem;color:#22c55e;padding:3px 0;border-bottom:1px solid #0a1628;">◉ {{ name|upper }}</div>
+                {% endfor %}
+            {% else %}
+                <div style="font-size:.68rem;color:#1e3a55;">NO PERSONS REGISTERED</div>
+            {% endif %}
+        </div>
+
+        <!-- Event log -->
+        <div class="event-log-wrap">
+            <div class="event-log-title">// EVENT LOG</div>
+            <div class="event-log" id="event-log">
+                <div class="event-item event-info">
+                    <div class="event-time" id="boot-time">--:--:--</div>
+                    <div class="event-msg-info">SYSTEM INITIALIZED — MULTI-FACE MODE</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="cam-controls">
+            <button class="ctrl-btn active-btn" id="start-btn" onclick="startCamera()">▶ ACTIVATE CAM 01</button>
+            <button class="ctrl-btn danger" id="stop-btn" onclick="stopCamera()" disabled>■ DEACTIVATE</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── CLOCK ──
+function tick() {
+    const now = new Date();
+    const t = now.toTimeString().split(' ')[0];
+    const d = now.toLocaleDateString('en-GB').replace(/\//g,'-');
+    document.getElementById('clock').textContent = d + ' ' + t;
+    document.getElementById('cam-ts').textContent = d + ' ' + t;
+    document.getElementById('boot-time').textContent = t;
+}
+setInterval(tick, 1000); tick();
+
+// ── STATE ──
+let stream = null;
+let isRunning = false;
+let isProcessing = false;
+let alertCount = 0;
+let frameCount = 0;
+let lastAlertTime = 0;
+
+const video = document.getElementById('camera-video');
+const snapCanvas = document.getElementById('snap-canvas');
+const faceCanvas = document.getElementById('face-canvas');
+const ctx = faceCanvas.getContext('2d');
+
+// ── START CAMERA ──
+async function startCamera() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        document.getElementById('cam-offline').style.display = 'none';
+        document.getElementById('rec-dot').style.display = 'block';
+        document.getElementById('scan-line').style.display = 'block';
+        document.getElementById('start-btn').disabled = true;
+        document.getElementById('start-btn').classList.remove('active-btn');
+        document.getElementById('stop-btn').disabled = false;
+        document.getElementById('sys-cam').textContent = 'ONLINE';
+        document.getElementById('sys-cam').className = 'sys-val ok';
+
+        isRunning = true;
+        addEvent('info', 'CAM 01 ONLINE — MULTI-FACE RECOGNITION ACTIVE');
+        processLoop();
+    } catch(e) {
+        addEvent('alert', 'CAMERA ACCESS DENIED — CHECK BROWSER PERMISSIONS');
+    }
+}
+
+// ── STOP CAMERA ──
+function stopCamera() {
+    isRunning = false;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    video.srcObject = null;
+    ctx.clearRect(0, 0, faceCanvas.width, faceCanvas.height);
+    document.getElementById('cam-offline').style.display = 'flex';
+    document.getElementById('rec-dot').style.display = 'none';
+    document.getElementById('scan-line').style.display = 'none';
+    document.getElementById('start-btn').disabled = false;
+    document.getElementById('start-btn').classList.add('active-btn');
+    document.getElementById('stop-btn').disabled = true;
+    document.getElementById('sys-cam').textContent = 'OFFLINE';
+    document.getElementById('sys-cam').className = 'sys-val warn';
+    document.getElementById('cam-wrap').className = 'cam-wrap';
+    document.getElementById('face-cards-list').innerHTML = '<div class="no-faces">◈ NO FACES DETECTED</div>';
+    document.getElementById('sys-faces').textContent = '0';
+    addEvent('info', 'CAM 01 DEACTIVATED');
+}
+
+// ── MAIN PROCESSING LOOP ──
+// Smart: sends frame only when not already processing
+// Uses requestAnimationFrame for smooth video, but only sends to server every N frames
+async function processLoop() {
+    if (!isRunning) return;
+
+    frameCount++;
+
+    // Send to server every 15 frames (~2x per second at 30fps) for performance
+    if (frameCount % 15 === 0 && !isProcessing) {
+        await sendFrameToServer();
+    }
+
+    requestAnimationFrame(processLoop);
+}
+
+async function sendFrameToServer() {
+    if (!stream || !video.videoWidth || isProcessing) return;
+    isProcessing = true;
+
+    // Capture frame
+    snapCanvas.width = video.videoWidth;
+    snapCanvas.height = video.videoHeight;
+    snapCanvas.getContext('2d').drawImage(video, 0, 0);
+    const imgData = snapCanvas.toDataURL('image/jpeg', 0.7);
+
+    // Sync canvas size with video display size
+    faceCanvas.width = video.videoWidth;
+    faceCanvas.height = video.videoHeight;
+
+    try {
+        const res = await fetch('/check-frame/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: imgData })
+        });
+        const data = await res.json();
+        handleResult(data);
+    } catch(e) {
+        // silent fail, try next frame
+    }
+
+    isProcessing = false;
+}
+
+// ── HANDLE RECOGNITION RESULT ──
+function handleResult(data) {
+    if (data.error) return;
+
+    const faces = data.faces || [];
+    const camWrap = document.getElementById('cam-wrap');
+
+    // Update face count
+    document.getElementById('sys-faces').textContent = faces.length;
+
+    // Clear canvas
+    ctx.clearRect(0, 0, faceCanvas.width, faceCanvas.height);
+
+    if (faces.length === 0) {
+        camWrap.className = 'cam-wrap';
+        document.getElementById('face-cards-list').innerHTML = '<div class="no-faces">◈ NO FACES DETECTED</div>';
+        return;
+    }
+
+    // Draw bounding boxes + labels for each face
+    let hasAlert = false;
+    faces.forEach(face => {
+        drawFaceBox(face);
+        if (face.status === 'alert') hasAlert = true;
+    });
+
+    // Update cam border
+    camWrap.className = 'cam-wrap ' + (hasAlert ? 'alert-cam' : 'safe');
+
+    // Update face cards sidebar
+    updateFaceCards(faces);
+
+    // Trigger alert (max once every 10 seconds)
+    if (hasAlert) {
+        const now = Date.now();
+        if (now - lastAlertTime > 10000) {
+            lastAlertTime = now;
+            alertCount++;
+            document.getElementById('sys-alerts').textContent = alertCount;
+            const unknownCount = faces.filter(f => f.status === 'alert').length;
+            showAlertBanner(`${unknownCount} UNKNOWN PERSON(S) DETECTED ON CAM 01`);
+            addEvent('alert', `⚠ ${unknownCount} UNKNOWN FACE(S) DETECTED — TOTAL FACES: ${faces.length}`);
+            playAlarm();
+        }
+    } else {
+        // Log safe detections (max once every 5s to avoid spam)
+        const now = Date.now();
+        if (!hasAlert && now - lastAlertTime > 5000) {
+            lastAlertTime = now;
+            const names = [...new Set(faces.map(f => f.name))].join(', ');
+            addEvent('safe', `AUTHORIZED: ${names.toUpperCase()} — ${faces.length} FACE(S)`);
+        }
+    }
+}
+
+// ── DRAW FACE BOUNDING BOX ON CANVAS ──
+function drawFaceBox(face) {
+    const { box, name, status, confidence } = face;
+    if (!box) return;
+
+    // Note: video is mirrored with CSS, canvas mirrors too
+    // We need to flip X coordinate for the mirrored canvas
+    const canvasW = faceCanvas.width;
+    const mirroredX = canvasW - box.x - box.w;
+
+    const isSafe = status === 'safe';
+    const color = isSafe ? '#22c55e' : '#ef4444';
+    const glowColor = isSafe ? '#22c55e44' : '#ef444444';
+
+    ctx.save();
+
+    // Glow effect
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+
+    // Box
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mirroredX, box.y, box.w, box.h);
+
+    // Corner accents
+    const cs = 16; // corner size
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(mirroredX, box.y + cs); ctx.lineTo(mirroredX, box.y); ctx.lineTo(mirroredX + cs, box.y);
+    // Top-right
+    ctx.moveTo(mirroredX + box.w - cs, box.y); ctx.lineTo(mirroredX + box.w, box.y); ctx.lineTo(mirroredX + box.w, box.y + cs);
+    // Bottom-left
+    ctx.moveTo(mirroredX, box.y + box.h - cs); ctx.lineTo(mirroredX, box.y + box.h); ctx.lineTo(mirroredX + cs, box.y + box.h);
+    // Bottom-right
+    ctx.moveTo(mirroredX + box.w - cs, box.y + box.h); ctx.lineTo(mirroredX + box.w, box.y + box.h); ctx.lineTo(mirroredX + box.w, box.y + box.h - cs);
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+
+    // Label background
+    const label = isSafe ? `✓ ${name.toUpperCase()}` : `⚠ UNKNOWN`;
+    const confLabel = `${confidence}%`;
+    ctx.font = 'bold 13px "Share Tech Mono", monospace';
+    const labelW = ctx.measureText(label).width + 50;
+    const labelH = 22;
+    const labelY = box.y - labelH - 4;
+
+    ctx.fillStyle = isSafe ? '#22c55ecc' : '#ef4444cc';
+    ctx.fillRect(mirroredX, labelY, labelW, labelH);
+
+    // Label text
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px "Share Tech Mono", monospace';
+    ctx.fillText(label + '  ' + confLabel, mirroredX + 6, labelY + 15);
+
+    ctx.restore();
+}
+
+// ── FACE CARDS ──
+function updateFaceCards(faces) {
+    const el = document.getElementById('face-cards-list');
+    if (!faces.length) {
+        el.innerHTML = '<div class="no-faces">◈ NO FACES DETECTED</div>';
+        return;
+    }
+    el.innerHTML = faces.map(f => `
+        <div class="face-card ${f.status}">
+            <div class="face-card-icon">${f.status === 'safe' ? '✅' : '🚨'}</div>
+            <div>
+                <div class="face-card-name ${f.status}">${f.status === 'safe' ? f.name.toUpperCase() : 'UNKNOWN PERSON'}</div>
+                <div class="face-card-conf">MATCH: ${f.confidence}%</div>
+            </div>
+        </div>`).join('');
+}
+
+// ── ALERT BANNER ──
+function showAlertBanner(msg) {
+    document.getElementById('alert-banner').classList.add('show');
+    document.getElementById('alert-sub').textContent = msg + ' — ' + new Date().toLocaleTimeString();
+}
+function dismissAlert() {
+    document.getElementById('alert-banner').classList.remove('show');
+    document.getElementById('cam-wrap').className = 'cam-wrap';
+}
+
+// ── EVENT LOG ──
+function addEvent(type, msg) {
+    const log = document.getElementById('event-log');
+    const time = new Date().toLocaleTimeString();
+    const div = document.createElement('div');
+    const cls = type === 'safe' ? 'safe' : type === 'alert' ? 'alert' : 'info';
+    div.className = `event-item event-${cls}`;
+    div.innerHTML = `<div class="event-time">${time}</div><div class="event-msg-${cls}">${msg}</div>`;
+    log.insertBefore(div, log.firstChild);
+    if (log.children.length > 50) log.removeChild(log.lastChild);
+}
+
+// ── ALARM SOUND ──
+function playAlarm() {
+    try {
+        const ctx2 = new (window.AudioContext || window.webkitAudioContext)();
+        [0, 0.2, 0.4].forEach(delay => {
+            const osc = ctx2.createOscillator();
+            const gain = ctx2.createGain();
+            osc.connect(gain); gain.connect(ctx2.destination);
+            osc.frequency.setValueAtTime(960, ctx2.currentTime + delay);
+            osc.frequency.setValueAtTime(720, ctx2.currentTime + delay + 0.1);
+            gain.gain.setValueAtTime(0.3, ctx2.currentTime + delay);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx2.currentTime + delay + 0.2);
+            osc.start(ctx2.currentTime + delay);
+            osc.stop(ctx2.currentTime + delay + 0.2);
+        });
+    } catch(e) {}
+}
+</script>
+</body>
+</html>

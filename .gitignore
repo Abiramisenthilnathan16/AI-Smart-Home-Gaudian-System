@@ -1,0 +1,12 @@
+venv/
+venv311/
+cctv/
+Lib/
+Scripts/
+__pycache__/
+*.pyc
+*.pyd
+*.dll
+*.dat
+media/
+dataset/
